@@ -185,6 +185,12 @@ pipeline = dlt.pipeline(pipeline_name=f"import_{project.replace('-', '_')}_{name
 refresh = "drop_sources" if os.environ.get("STORSCALE_IMPORT_RESET") == "1" else None
 mine = []
 if refresh:
+    # A package left from a failed run would be loaded instead of the new copy
+    # (dlt loads pending packages first and extracts nothing new), and into the
+    # tables dropped below: Dev's CRM import, 2026-12-07. A reset starts clean.
+    if pipeline.has_pending_data:
+        pipeline.drop_pending_packages()
+        print("reset: dropped the load packages a failed run left")
     # dlt's own drop empties an Iceberg table but keeps it, and its columns'
     # types with it (Iceberg won't make a text column a date): the import's
     # tables (<import>_<resource>) are dropped from the catalog, so they're made afresh.

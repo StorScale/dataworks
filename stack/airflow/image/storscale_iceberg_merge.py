@@ -19,9 +19,19 @@ snapshot, not). apply() handles both:
     column it lacks as nulls (what dlt would have written for those rows);
   - pyiceberg's comparison of the file with the table's matching rows: each
     gets the other's missing columns as nulls.
+
+A file can also hold a key twice: an API paged by when a row last changed
+gives a row again on a later page, changed during the copy or, with a cursor
+coarser than its timestamps, unchanged (Dev's CRM, 2026-12-07: a millisecond
+cursor over microsecond updatedAt repeats rows at page ends on every run).
+pyiceberg refuses that ("Duplicate rows found in source dataset based on the
+key columns"), and the package is retried on every run as above, so the file
+keeps each key's last row (the later page, the newer copy).
 """
 import pyarrow as pa
+import pyarrow.compute as pc
 from dlt.common.libs import pyiceberg as dlt_pyiceberg
+from dlt.common.schema.utils import get_columns_names_with_prop, get_first_column_name_with_prop
 
 
 def conform(table, data: pa.Table) -> pa.Table:
@@ -44,6 +54,26 @@ def conform(table, data: pa.Table) -> pa.Table:
     return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
 
 
+def join_columns(schema) -> list:
+    """The columns dlt's merge upserts on (as merge_iceberg_table picks them)."""
+    if "parent" in schema:
+        return [get_first_column_name_with_prop(schema, "unique")]
+    return get_columns_names_with_prop(schema, "primary_key")
+
+
+def last_per_key(data: pa.Table, keys: list) -> pa.Table:
+    """data with each key's last row only, in the order those rows came."""
+    keys = [k for k in keys if k and k in data.column_names]
+    if not keys or data.num_rows < 2:
+        return data
+    row = "__storscale_row"
+    last = (data.select(keys).append_column(row, pa.array(range(data.num_rows), pa.int64()))
+            .group_by(keys, use_threads=False).aggregate([(row, "max")])[f"{row}_max"])
+    if len(last) == data.num_rows:
+        return data
+    return data.take(pc.take(last, pc.sort_indices(last)))
+
+
 def aligned(source: pa.Table, target: pa.Table):
     """pyiceberg's upsert compares the file (source) with the table's matching rows (target), which it
     reads at the table's last snapshot: before a column the file just added, or with one the file
@@ -64,7 +94,7 @@ def apply():
         return
 
     def conformed(table, data, schema, load_table_name):
-        return merge(table, conform(table, data), schema, load_table_name)
+        return merge(table, conform(table, last_per_key(data, join_columns(schema))), schema, load_table_name)
 
     conformed.storscale_conformed = True
     dlt_pyiceberg.merge_iceberg_table = conformed

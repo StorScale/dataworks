@@ -59,13 +59,16 @@ DAG, TABLE = "import_sales_crm", "crm_leads"
 
 class CRM(BaseHTTPRequestHandler):
     """GET /v1/leads?since=<time>: the leads changed after it, two to a page, as
-    {"data": [...], "nextCursor": <the next page's, or null>}; ?cursor= asks for that page."""
+    {"data": [...], "nextCursor": <the next page's, or null>}; ?cursor= asks for that page.
+    With repeat, a page after the first starts with the one before's last lead again,
+    as Dev's CRM does (its cursor in milliseconds, its updatedAt in microseconds)."""
     leads = [{"id": 1, "name": "Ada", "updated_at": "2026-10-01T10:00:00Z"},
              {"id": 2, "name": "Grace", "updated_at": "2026-10-02T10:00:00Z"},
              {"id": 3, "name": "Edsger", "updated_at": "2026-10-03T10:00:00Z"}]
     asked = []   # (since, signed in)
     pages = []   # (since, the page's cursor: "" for the first) of each request
     down = False
+    repeat = False
 
     def log_message(self, *args):
         pass
@@ -82,7 +85,8 @@ class CRM(BaseHTTPRequestHandler):
             return
         changed = sorted((x for x in CRM.leads if x["updated_at"] > since), key=lambda x: x["updated_at"])
         start = int(cursor or 0)
-        body = json.dumps({"data": changed[start:start + 2], "nextCursor": str(start + 2) if start + 2 < len(changed) else None}).encode()
+        first = start - 1 if CRM.repeat and start > 0 else start
+        body = json.dumps({"data": changed[first:start + 2], "nextCursor": str(start + 2) if start + 2 < len(changed) else None}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -274,16 +278,20 @@ def main():
               state == "success" and rows() == [[1, "Ada Lovelace"], [2, "Grace Hopper"], [3, "Edsger Dijkstra"], [4, "Barbara"], [5, "Frances"]]
               and owners == [[1, None], [2, None], [3, None], [4, None], [5, "u7"]], f"{state}: {rows()} {owners}")
 
-        # A reset: all copied again, from the cursor's start.
+        # A reset: all copied again, from the cursor's start. The CRM gives the lead at each page's
+        # end again on the next (Dev's CRM, 2026-12-07: the merge refused the run's file, a key in it
+        # twice, on every run after; the merge now keeps each key's last row).
         CRM.asked.clear()
+        CRM.repeat = True
         r = bob.post(f"{url}/imports/crm/reset", headers={"X-Platform-Request": "1"}, timeout=60)
         reset_id = r.json().get("run") if r.ok else None
         state = wait(lambda: next((x["state"] for x in (pipeline(bob) or {}).get("runs", [])
                                    if x["id"] == reset_id and x["state"] in ("success", "failed")), None), 600, every=10) if reset_id else r.text[:200]
-        check("a reset copies it all again, from the cursor's start, none twice",
+        check("a reset copies it all again, from the cursor's start, none twice (the CRM giving a page's last lead again on the next)",
               state == "success" and CRM.asked and CRM.asked[0][0] == "2026-01-01T00:00:00Z"
               and rows() == [[1, "Ada Lovelace"], [2, "Grace Hopper"], [3, "Edsger Dijkstra"], [4, "Barbara"], [5, "Frances"]],
               f"{state}: {CRM.asked[:2]} {rows()}")
+        CRM.repeat = False
         code = alice.post(f"{url}/imports/crm/reset", headers={"X-Platform-Request": "1"}, timeout=60).status_code
         check("... and only an editor resets it: alice (a reader) can't", code == 403, f"HTTP {code}")
 
