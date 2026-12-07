@@ -48,7 +48,8 @@ jobs:
       fail-fast: false
       matrix:
         name: [platformd, platform-tools, platform-airflow, platform-superset, platform-jupyterhub,
-               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow]
+               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow,
+               platform-nessie-gc]
         arch: [amd64, arm64]
         include:
           - arch: amd64
@@ -67,6 +68,7 @@ jobs:
           - {name: platform-semanticd, context: stack/semantic}
           - {name: platform-catalog-sync, context: stack/catalog/sync}
           - {name: platform-mlflow, context: stack/mlflow}
+          - {name: platform-nessie-gc, context: stack/nessie-gc}
     steps:
       - uses: actions/checkout@v4
 
@@ -118,7 +120,8 @@ jobs:
       fail-fast: false
       matrix:
         name: [platformd, platform-tools, platform-airflow, platform-superset, platform-jupyterhub,
-               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow]
+               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow,
+               platform-nessie-gc]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -176,7 +179,8 @@ jobs:
       fail-fast: false
       matrix:
         name: [platformd, platform-tools, platform-airflow, platform-superset, platform-jupyterhub,
-               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow]
+               platform-notebook, platform-spark, platform-opensearch, platform-semanticd, platform-catalog-sync, platform-mlflow,
+               platform-nessie-gc]
     steps:
       - name: Scan
         run: |

@@ -4,13 +4,15 @@ All notable changes to StorScale Platform are recorded here, in the [Keep a Chan
 
 ## [Unreleased]
 
-## [0.42.2] - 2026-11-11
+## [0.42.2] - 2026-12-07
 
-Uploads in a project without files says so in place of the store's "Access Denied", and a project's files are looked for in the bucket it names.
+Nessie's GC runs again where projects adopt tables: it leaves adopted tables alone and cleans those taken over where their files are. Uploads in a project without files says so in place of the store's "Access Denied", and a project's files are looked for in the bucket it names.
 
-**Upgrading from 0.42.1:** `storscale upgrade --context <cluster> --version 0.42.2`. Nothing to do first.
+**Upgrading from 0.42.1:** `storscale upgrade --context <cluster> --version 0.42.2`. Nothing to do first. A mirror of the platform's images (Harbor) needs the new one, `platform-nessie-gc`; `upstream.nessieGc` is gone from the chart's values (the image is `images.nessieGc`).
 
 ### Fixed
+- **Nessie's GC failed every night where a project adopted tables** (`tables.adopt`): an adopted table is registered in the platform's Nessie, so the GC read its metadata in the other platform's bucket, was refused ("Access Denied", 403), and stopped, deleting nothing anywhere. Had it been let in, it would have deleted the other platform's files that the platform's Nessie doesn't know of. The GC is now the platform's own image of Nessie's (`platform-nessie-gc`, `stack/nessie-gc`): it cleans the tables in the platform's warehouse, and the tables taken over, where their files are, at their store's endpoint with its takeover key (platformd tells it which, `GET /internal/gc/taken-over`, to the catalog's account alone), and never lists, reads or deletes an adopted table's files. A table any of whose kept versions is elsewhere is left alone whole. Of a table taken over, its history from before the takeover goes too once older than `maintenance.history.keep`. Deletes in a store carry a `Content-MD5`, as a MinIO from before 2025 asks.
+- **The GC's last good runs are kept three** (`successfulJobsHistoryLimit`), so a good night's log is still there in the morning.
 - **A project without files showed "Buckets: Access Denied." under Flows → Uploads**: the platform listed a bucket by the project's name that a project without Files (no `spec.files`) doesn't have. Uploads now says the project keeps no files and that turning on Files in its settings gives it a bucket; the API answers its uploads as none (`files: false`) and refuses an upload, preview or removal (409), as it does a knowledge bank's files.
 - **A project's files were looked for in a bucket by its name, not the one it names** (`spec.files.bucket`): uploads, knowledge banks' files and erasure in landing files now use the project's bucket.
 

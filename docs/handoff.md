@@ -56,8 +56,10 @@ the target cluster. Read this, then [plan.md](plan.md) and the
     platform-wide (16.1).
   - **Not yet placed, now built:** a new team's project from a template, and the company's
     shared libraries (U.2), with the install's GitLab.
-- **New in 0.42.2:** a project without files says so under Flows → Uploads (it showed
-  "Buckets: Access Denied."), and a project's files are in the bucket it names.
+- **New in 0.42.2:** Nessie's GC leaves adopted tables alone and cleans those taken over in
+  their stores (it failed every night where a project adopted tables); its image is the
+  platform's own, `platform-nessie-gc`. A project without files says so under Flows → Uploads
+  (it showed "Buckets: Access Denied."), and a project's files are in the bucket it names.
 - **New in 0.42.1:** a company's MinIO from before 2025 takes Nessie GC's deletes (the store
   forwarder, now platformd's, adds the `Content-MD5` it asks for).
 - **New in 0.42.0:** adopting, taking over and giving back tables take the platform

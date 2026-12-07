@@ -410,8 +410,14 @@ one that lets it).
 - The platform's `iceberg` catalog reads the store's buckets at the store's endpoint with its key (Trino's S3 security mapping,
   written at Trino's start from the Secret, never into a ConfigMap); every other bucket is read as before, in Buckets.
 - Nessie reads the adopted tables' metadata there too (its per-bucket S3 settings, with the same key).
-- Nessie's GC and the nightly maintenance never touch the store: GC reads and deletes in Buckets alone, and maintenance skips
-  adopted tables.
+- Nessie's GC and the nightly maintenance never touch an adopted table: their files are the other platform's. The GC (the
+  platform's own image of it, `platform-nessie-gc`) leaves every table outside the platform's warehouse alone, except those
+  taken over, and maintenance skips adopted tables.
+- **A table taken over** is cleaned by the GC where its files are: platformd tells it which tables were taken over and their
+  folders (`GET /internal/gc/taken-over`, the catalog's account alone), and it reads and deletes there at the store's endpoint
+  with the store's takeover key (`takeover.secret`), sending a delete's Content-MD5 itself (a MinIO from before 2025 asks
+  it). A table any of whose kept versions is elsewhere is left alone whole. If platformd can't say, no table taken over is
+  cleaned that night and the run says so; the warehouse is cleaned as ever.
 
 ## The platform's files on a company's store
 

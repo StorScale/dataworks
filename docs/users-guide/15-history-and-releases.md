@@ -189,7 +189,10 @@ Each night at `maintenance.at` (02:00 UTC by default), platformd:
 
 Later (`maintenance.history.schedule`, 03:30 UTC by default), **Nessie's GC** deletes, across the install, the tables'
 history older than `maintenance.history.keep` (`P7D`, a week, by default) and the files no branch or tag needs. Iceberg's
-own snapshot expiry is off: Nessie keeps a table's history as its commits, shared by every project.
+own snapshot expiry is off: Nessie keeps a table's history as its commits, shared by every project. Adopted tables are left
+alone (their files are another platform's); a table taken over is cleaned where its files are, in its store
+([Operating](17-operating.md#external-stores)). Of a table taken over, its history from before the takeover goes too, once
+older than the window: what its newest version needs stays.
 
 So, of a table's past: the last week (by default) is readable at any moment; older moments are readable only where a tag
 (a close, a delivery's read, a merge request's data branch) holds them; the rest is gone.

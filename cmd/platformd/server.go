@@ -195,6 +195,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/products", s.handleProducts)
 	mux.HandleFunc("POST /internal/usage/trino", s.handleTrinoEvents)                      // Trino's finished queries (its HTTP event listener), for usage (13.1)
 	mux.HandleFunc("GET /internal/catalog/models", s.handleCatalogModels)                  // every project's models and scorings, for catalog-sync (R15.6)
+	mux.HandleFunc("GET /internal/gc/taken-over", s.handleGCTakenOver)                     // the tables taken over and their folders, for Nessie's GC
 	mux.HandleFunc("GET /api/usage", s.handleUsage)                                        // every project's month: usage viewers, administrators
 	mux.HandleFunc("GET /api/projects/{name}/usage", s.handleProjectUsage)                 // a project's: its editors too
 	mux.HandleFunc("GET /api/governance", s.handleGovernance)                              // across projects (12.9): administrators, certifiers, data-protection approvers

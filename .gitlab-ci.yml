@@ -96,6 +96,7 @@ build:
       - {NAME: platform-semanticd, CONTEXT: stack/semantic}
       - {NAME: platform-catalog-sync, CONTEXT: stack/catalog/sync}
       - {NAME: platform-mlflow, CONTEXT: stack/mlflow}
+      - {NAME: platform-nessie-gc, CONTEXT: stack/nessie-gc}
   script:
     - |
       set -eu

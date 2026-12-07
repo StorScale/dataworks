@@ -375,6 +375,9 @@ spec:
 # Nessie's GC: the tables' history older than maintenance.history.keep, and
 # files no branch or tag needs, deleted from the warehouse, as Nessie's own
 # Buckets account. A run that fails is a failed Job: the Health page's.
+# The platform's own image of it (stack/nessie-gc): adopted tables are
+# another platform's files, left alone; tables taken over are cleaned where
+# their files are, with their store's takeover key (platformd says which).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -383,7 +386,7 @@ metadata:
 spec:
   schedule: {{ .Values.maintenance.history.schedule | quote }}
   concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 1
+  successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
@@ -394,11 +397,17 @@ spec:
         spec:
           enableServiceLinks: false
           restartPolicy: Never
+          {{- $takeover := list }}
+          {{- range $s := .Values.externalStores }}{{ if ($s.takeover | default dict).secret }}{{ $takeover = append $takeover $s }}{{ end }}{{ end }}
           initContainers:
             {{- include "storscale.wait" (list . "nessie" (list "url" "http://nessie:9000/q/health/ready")) | nindent 12 }}
+            {{- if $takeover }}
+            {{- include "storscale.ca.init" . | nindent 12 }}
+            {{- end }}
           containers:
             - name: gc
-              image: {{ .Values.upstream.nessieGc }}
+              image: {{ include "storscale.image" (list . "nessieGc") }}
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
               securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 185, runAsGroup: 185, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
               # As the catalog's account, the only one Nessie answers.
               args: ["gc", "--uri", "http://nessie:19120/api/v2", "--inmemory",
@@ -406,13 +415,41 @@ spec:
                      "-o", "nessie.authentication.type=OAUTH2", "-o", "nessie.authentication.oauth2.client-id=lakehouse-catalog",
                      "-o", "nessie.authentication.oauth2.token-endpoint=http://keycloak:8080/sso/realms/lakehouse/protocol/openid-connect/token",
                      "-o", "nessie.authentication.oauth2.client-secret=$(CATALOG_CLIENT_SECRET)",
-                     "--iceberg", "s3.endpoint=http://buckets:9000/,s3.path-style-access=true"]
+                     "--iceberg", "s3.endpoint=http://buckets:9000/,s3.path-style-access=true",
+                     "--warehouse", "s3://warehouse/",
+                     "--taken-over-url", "http://platformd:8080/internal/gc/taken-over",
+                     "--token-endpoint", "http://keycloak:8080/sso/realms/lakehouse/protocol/openid-connect/token"]
               env:
                 - {name: CATALOG_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: storscale-env, key: CATALOG_CLIENT_SECRET}}}
                 - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: storscale-env, key: NESSIE_S3_ACCESS_KEY}}}
                 - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: storscale-env, key: NESSIE_S3_SECRET_KEY}}}
                 - {name: AWS_REGION, value: us-east-1}
+                {{- if $takeover }}
+                {{- /* The stores that take takeovers: their buckets, at their endpoint, with the key that may write
+                       them, for the tables taken over (the GC never touches a store's other tables). */}}
+                - {name: GC_STORES, value: {{ include "storscale.takeoverStores" . | quote }}}
+                {{- range $s := $takeover }}
+                {{- $p := printf "GC_STORE_%s_" (upper $s.name) }}
+                - {name: {{ $p }}ENDPOINT, value: {{ $s.s3.endpoint | quote }}}
+                - {name: {{ $p }}REGION, value: {{ $s.s3.region | default "us-east-1" | quote }}}
+                - {name: {{ $p }}BUCKETS, value: {{ join "," $s.s3.buckets | quote }}}
+                - {name: {{ $p }}ACCESS_KEY, valueFrom: {secretKeyRef: {name: {{ $s.takeover.secret }}, key: accessKey}}}
+                - {name: {{ $p }}SECRET_KEY, valueFrom: {secretKeyRef: {name: {{ $s.takeover.secret }}, key: secretKey}}}
+                {{- end }}
+                {{- end }}
+                {{- if and $takeover (include "storscale.ca.enabled" .) }}
+                - {name: JAVA_TOOL_OPTIONS, value: "-Xmx384m -Djavax.net.ssl.trustStore=/etc/storscale/ca/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=changeit"}
+                {{- else }}
                 - {name: JAVA_TOOL_OPTIONS, value: "-Xmx384m"}
+                {{- end }}
+              {{- if $takeover }}
+              {{- with include "storscale.ca.mount" . }}
+              volumeMounts: {{- . | nindent 16 }}
+              {{- end }}
+              {{- end }}
               {{- include "storscale.resources" (list "100m" "512Mi" "640Mi") | nindent 14 }}
           volumes:
             {{- include "storscale.filesVolume" (list . "tools" "tools") | nindent 12 }}
+            {{- if $takeover }}
+            {{- include "storscale.ca.volumes" . | nindent 12 }}
+            {{- end }}

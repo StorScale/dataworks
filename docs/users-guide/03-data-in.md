@@ -765,6 +765,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "X-Platform-Request: 1" \
 - **It stays.** Taken out of `tables.adopt`, or with the project deleted, it stays as the project's other tables do.
 - **Its files stay in the store's bucket.** Copying the table into the platform's own warehouse (`CREATE TABLE … AS SELECT`, then a
   rename) moves them, if wanted.
+- **Nessie's GC cleans it there,** as the project's other tables: history older than the install keeps (a week by default), its
+  history from the other platform included, and files nothing needs. While it's only adopted, the GC never touches its files.
 
 ### Giving a table back
 

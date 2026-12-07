@@ -659,7 +659,8 @@ services:
   # UTC, after the tables' compaction; or every NESSIE_GC_EVERY seconds.
   nessie-gc:
     restart: unless-stopped
-    image: ghcr.io/projectnessie/nessie-gc:0.108.8
+    build: ./nessie-gc   # Nessie's GC, cleaning the platform's own tables alone (adopted ones are another platform's)
+    image: storscale-nessie-gc
     entrypoint: ["bash", "-c"]
     command:
       - |
@@ -672,11 +673,13 @@ services:
             sleep $$((next - now))
           fi
           echo "nessie-gc: collecting what's older than $$NESSIE_GC_KEEP"
-          java -jar /nessie-gc.jar gc --uri http://nessie:19120/api/v2 --inmemory --default-cutoff "$$NESSIE_GC_KEEP" \
+          java -cp /nessie-gc.jar:/dataworks-gc.jar io.storscale.gc.Main gc --uri http://nessie:19120/api/v2 --inmemory --default-cutoff "$$NESSIE_GC_KEEP" \
             -o nessie.authentication.type=OAUTH2 -o nessie.authentication.oauth2.client-id=lakehouse-catalog \
             -o nessie.authentication.oauth2.token-endpoint=http://keycloak:8080/sso/realms/lakehouse/protocol/openid-connect/token \
             -o "nessie.authentication.oauth2.client-secret=$$CATALOG_CLIENT_SECRET" \
             --iceberg s3.endpoint=http://buckets:9000/,s3.path-style-access=true \
+            --warehouse s3://warehouse/ --taken-over-url http://platformd:8080/internal/gc/taken-over \
+            --token-endpoint http://keycloak:8080/sso/realms/lakehouse/protocol/openid-connect/token \
             && echo "nessie-gc: done" || echo "nessie-gc: failed"
         done
     environment:

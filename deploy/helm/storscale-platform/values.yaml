@@ -47,6 +47,8 @@ images:
   semanticd: platform-semanticd
   catalogSync: platform-catalog-sync
   mlflow: platform-mlflow
+  # Nessie's GC, cleaning only the platform's own tables (stack/nessie-gc).
+  nessieGc: platform-nessie-gc
 
 # Everything else comes from its project's own image.
 upstream:
@@ -57,7 +59,6 @@ upstream:
   rangerDb: apache/ranger-db:2.9.0
   rangerSolr: apache/ranger-solr:2.9.0
   nessie: ghcr.io/projectnessie/nessie:0.108.8
-  nessieGc: ghcr.io/projectnessie/nessie-gc:0.108.8
   nessieAdmin: ghcr.io/projectnessie/nessie-server-admin:0.108.8
   trino: trinodb/trino:483
   debezium: ghcr.io/memiiso/debezium-server-iceberg:1.2.0.Final   # a project's sources' copies (change capture into Iceberg)
